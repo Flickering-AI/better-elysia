@@ -189,7 +189,47 @@ const typeFormatFlags =
     ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseFullyQualifiedType | ts.TypeFormatFlags.InTypeAlias
 
 function formatType(value: string) {
-    return value.replace(/import\("[^"]*\/node_modules\/elysia\/dist\/[^"/]+"\)/g, 'import("elysia")')
+    const normalized = value.replace(/import\("[^"]*\/node_modules\/elysia\/dist\/[^"/]+"\)/g, 'import("elysia")')
+    const source = ts.createSourceFile(
+        "generated-type.ts",
+        `type Generated = ${normalized}`,
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TS
+    )
+    const declaration = source.statements[0]
+    if (!ts.isTypeAliasDeclaration(declaration)) return normalized
+
+    return canonicalTypeNode(declaration.type, source)
+}
+
+function canonicalTypeNode(node: ts.TypeNode, source: ts.SourceFile): string {
+    if (ts.isUnionTypeNode(node)) {
+        return node.types
+            .map((type) => canonicalTypeNode(type, source))
+            .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
+            .join(" | ")
+    }
+
+    const unions: ts.UnionTypeNode[] = []
+    collectUnionNodes(node, unions)
+    if (!unions.length) return node.getText(source)
+
+    const start = node.getStart(source)
+    let text = node.getText(source)
+    for (const union of unions.sort((left, right) => right.getStart(source) - left.getStart(source))) {
+        const unionStart = union.getStart(source) - start
+        const unionEnd = union.end - start
+        text = `${text.slice(0, unionStart)}${canonicalTypeNode(union, source)}${text.slice(unionEnd)}`
+    }
+    return text
+}
+
+function collectUnionNodes(node: ts.Node, unions: ts.UnionTypeNode[]) {
+    ts.forEachChild(node, (child) => {
+        if (ts.isUnionTypeNode(child)) unions.push(child)
+        else collectUnionNodes(child, unions)
+    })
 }
 
 function moduleControllers(call: ts.CallExpression, checker: ts.TypeChecker) {

@@ -65,6 +65,11 @@ class TestController {
         return "get"
     }
 
+    @Get("/union")
+    union() {
+        return Math.random() ? ("z" as const) : ("a" as const)
+    }
+
     @Post("/body")
     post(@Body(Payload) body: typeof Payload.static) {
         return { value: this.service.format(body.value) }
@@ -339,10 +344,11 @@ describe("Eden contract codegen", () => {
             })
             const generated = await readFile(out, "utf8")
 
-            expect(result.routes).toBe(10)
+            expect(result.routes).toBe(11)
             expect(result.sockets).toBe(1)
             expect(generated).toContain('.post("/api/body"')
             expect(generated).toContain("body: schema<{ value: string; }>()")
+            expect(generated).toContain('.get("/api/union", () => null as unknown as Awaited<"a" | "z">)')
             expect(generated).toContain('.ws("/socket"')
             expect(generated).toContain("export type App = typeof contract")
 
