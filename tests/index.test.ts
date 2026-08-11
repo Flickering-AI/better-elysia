@@ -47,6 +47,11 @@ const Header = createCustomParameterDecorator(({ request }) => request.headers.g
 const Payload = t.Object({ value: t.String({ minLength: 1 }) })
 const Search = t.Object({ page: t.Numeric({ minimum: 1 }) })
 const RequestHeaders = t.Object({ "x-api-key": t.String({ minLength: 1 }) })
+type OrderedResult = {
+    data: { id: string; name: string; order: number }[] | null
+    en_name?: string | null | undefined
+    difficulty: "starter" | "easy" | "medium" | "hard" | "expert"
+}
 
 @Service()
 class TestService {
@@ -66,8 +71,8 @@ class TestController {
     }
 
     @Get("/union")
-    union() {
-        return Math.random() ? ("z" as const) : ("a" as const)
+    union(): OrderedResult {
+        return {} as OrderedResult
     }
 
     @Post("/body")
@@ -348,7 +353,10 @@ describe("Eden contract codegen", () => {
             expect(result.sockets).toBe(1)
             expect(generated).toContain('.post("/api/body"')
             expect(generated).toContain("body: schema<{ value: string; }>()")
-            expect(generated).toContain('.get("/api/union", () => null as unknown as Awaited<"a" | "z">)')
+            expect(generated).toContain('.get("/api/union"')
+            expect(generated).toContain("data: { id: string; name: string; order: number; }[] | null")
+            expect(generated).toContain("en_name?: string | null | undefined")
+            expect(generated).toContain('difficulty: "starter" | "easy" | "medium" | "hard" | "expert"')
             expect(generated).toContain('.ws("/socket"')
             expect(generated).toContain("export type App = typeof contract")
 
