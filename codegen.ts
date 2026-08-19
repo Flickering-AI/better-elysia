@@ -189,7 +189,89 @@ const typeFormatFlags =
     ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseFullyQualifiedType | ts.TypeFormatFlags.InTypeAlias
 
 function formatType(value: string) {
-    return value.replace(/import\("[^"]*\/node_modules\/elysia\/dist\/[^"/]+"\)/g, 'import("elysia")')
+    const normalized = value.replace(/import\("[^"]*\/node_modules\/elysia\/dist\/[^"/]+"\)/g, 'import("elysia")')
+    const source = ts.createSourceFile(
+        "generated-type.ts",
+        `type Generated = ${normalized}`,
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TS
+    )
+    const declaration = source.statements[0]
+    if (!ts.isTypeAliasDeclaration(declaration)) return normalized
+
+    return canonicalTypeNode(declaration.type, source)
+}
+
+const STATUS_RESPONSE = "ElysiaCustomStatusResponse"
+
+function statusName(node: ts.TypeNode, source: ts.SourceFile): string {
+    // TypeScript 6 LastTypeNode uses qualifier/argument instead of typeName
+    if (ts.isTypeReferenceNode(node)) return node.typeName.getText(source)
+    const qualifier = (node as { qualifier?: ts.Node }).qualifier
+    return qualifier ? qualifier.getText(source) : node.getText(source)
+}
+
+function isStatusResponse(node: ts.TypeNode, source: ts.SourceFile) {
+    return statusName(node, source) === STATUS_RESPONSE
+}
+
+function typeReferenceText(node: ts.TypeNode, source: ts.SourceFile): string {
+    if (ts.isTypeReferenceNode(node)) return node.typeName.getText(source)
+    // LastTypeNode: import("module").Identifier
+    const { qualifier, argument } = node as { qualifier?: ts.Node; argument?: ts.Node }
+    if (qualifier && argument) return `import(${argument.getText(source)}).${qualifier.getText(source)}`
+    return node.getText(source)
+}
+
+function statusCode(node: ts.TypeNode): number {
+    const typeArguments = (node as { typeArguments?: ts.NodeArray<ts.TypeNode> }).typeArguments
+    const status = typeArguments?.[2]
+    if (status && ts.isLiteralTypeNode(status) && ts.isNumericLiteral(status.literal)) {
+        return Number(status.literal.text)
+    }
+    return -Infinity // number | any fallback
+}
+
+// Stable-sort ElysiaCustomStatusResponse union members by status code, keeping
+// non-status members (undefined, Response, ...) in their original relative position.
+type StatusMember = { index: number; code: number | null }
+
+function sortStatusUnion(union: ts.UnionTypeNode, source: ts.SourceFile) {
+    const members: StatusMember[] = union.types.map((member, index) => ({
+        index,
+        code: isStatusResponse(member, source) ? statusCode(member) : null
+    }))
+    if (!members.some((member) => member.code !== null)) return
+
+    const status = members
+        .filter((member): member is StatusMember & { code: number } => member.code !== null)
+        .sort((a, b) => a.code - b.code || a.index - b.index)
+    const others = members.filter((member) => member.code === null)
+    const order: number[] = []
+    let statusIndex = 0
+    for (const other of others) {
+        while (statusIndex < status.length && status[statusIndex].index < other.index) order.push(status[statusIndex++].index)
+        order.push(other.index)
+    }
+    while (statusIndex < status.length) order.push(status[statusIndex++].index)
+    return order.map((index) => canonicalTypeNode(union.types[index], source)).join(" | ")
+}
+
+function canonicalTypeNode(node: ts.TypeNode, source: ts.SourceFile): string {
+    if (ts.isUnionTypeNode(node)) {
+        const sorted = sortStatusUnion(node, source)
+        return sorted ?? node.types.map((member) => canonicalTypeNode(member, source)).join(" | ")
+    }
+    if (isStatusResponse(node, source)) return node.getText(source)
+
+    // Recurse through container generics (Promise, Awaited, ...) so the status
+    // union nested inside them is sorted, but not through the response body.
+    const typeArguments = (node as { typeArguments?: ts.NodeArray<ts.TypeNode> }).typeArguments
+    if (typeArguments?.length) {
+        return `${typeReferenceText(node, source)}<${typeArguments.map((arg) => canonicalTypeNode(arg, source)).join(", ")}>`
+    }
+    return node.getText(source)
 }
 
 function moduleControllers(call: ts.CallExpression, checker: ts.TypeChecker) {

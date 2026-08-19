@@ -1,6 +1,6 @@
 {
     "name": "@flickering/better-elysia",
-    "version": "1.5.2",
+    "version": "1.5.3",
     "license": "MIT",
     "description": "An extended version of Elysia with decorators and more features",
     "author": {

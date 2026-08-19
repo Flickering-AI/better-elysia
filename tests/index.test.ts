@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { HttpStatus } from "@flickering/http-status"
-import { t } from "elysia"
+import { status, t } from "elysia"
 import ts from "typescript"
 import {
     ApiTag,
@@ -119,6 +119,13 @@ class TestController {
     @Get("/request")
     request(@Request() request: globalThis.Request) {
         return { method: request.method, path: new URL(request.url).pathname }
+    }
+
+    @Get("/status")
+    status() {
+        return Math.random() > 0.5
+            ? status(400, { code: 400, msg: "bad", data: null })
+            : status(203, { code: 203, msg: "created", data: null })
     }
 }
 
@@ -349,7 +356,7 @@ describe("Eden contract codegen", () => {
             })
             const generated = await readFile(out, "utf8")
 
-            expect(result.routes).toBe(11)
+            expect(result.routes).toBe(12)
             expect(result.sockets).toBe(1)
             expect(generated).toContain('.post("/api/body"')
             expect(generated).toContain("body: schema<{ value: string; }>()")
@@ -357,6 +364,9 @@ describe("Eden contract codegen", () => {
             expect(generated).toContain("data: { id: string; name: string; order: number; }[] | null")
             expect(generated).toContain("en_name?: string | null | undefined")
             expect(generated).toContain('difficulty: "starter" | "easy" | "medium" | "hard" | "expert"')
+            expect(generated).toMatch(
+                /\.get\("\/api\/status".*?ElysiaCustomStatusResponse<203[\s\S]*?ElysiaCustomStatusResponse<400[\s\S]*?\)/
+            )
             expect(generated).toContain('.ws("/socket"')
             expect(generated).toContain("export type App = typeof contract")
 
@@ -371,6 +381,7 @@ describe("Eden contract codegen", () => {
                     "// @ts-expect-error value must be a string",
                     "api.api.body.post({ value: 1 })",
                     'api.api.lookup({ id: 1 })["*"].get({ query: { page: 1 } })',
+                    "api.api.status.get()",
                     "api.socket.subscribe()"
                 ].join("\n")
             )
