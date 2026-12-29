@@ -15,7 +15,7 @@ Use Bun and `@flickering/better-elysia`. Treat this repository's `index.ts` as t
     - For a migration, inventory every existing route, method, path, schema, hook, dependency, and WebSocket before converting it.
 3. Implement one vertical slice first: schema, service if needed, controller, module registration, then bootstrap.
 4. Add auth, `@Public()`, Swagger, CORS, plugins, streaming, or WebSockets only when required.
-5. Run the target project's existing checks. At minimum run `bunx tsc --noEmit` and exercise one representative route.
+5. Run the target project's existing checks. At minimum run `bun check --no-script` and exercise one representative route.
 
 Preserve route paths, HTTP methods, validation, status behavior, middleware order, and response shapes during migrations. Do not mix native `app.get()` routes and decorator routes without a concrete interoperability reason.
 
@@ -25,7 +25,7 @@ Install the package and Bun types:
 
 ```bash
 bun add @flickering/better-elysia
-bun add -d typescript @types/bun
+bun add -d @types/bun
 ```
 
 Merge these required compiler options into the existing `tsconfig.json`; do not replace unrelated project settings:
@@ -176,7 +176,7 @@ Do not invent NestJS APIs. This package has no providers array, guards, pipes, i
 Run:
 
 ```bash
-bunx tsc --noEmit
+bun check --no-script
 bun test
 ```
 

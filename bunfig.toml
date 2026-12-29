@@ -2,3 +2,13 @@
 coverage = true
 coverageSkipTestFiles = true
 coverageThreshold = { lines = 0.9, functions = 0.9 }
+
+[fmt]
+printWidth = 128
+tabWidth = 4
+semi = false
+trailingComma = "none"
+ignorePatterns = [".agents/", ".vscode/", "*.md"]
+
+[lint.rules]
+"@typescript-eslint/no-explicit-any" = "off"

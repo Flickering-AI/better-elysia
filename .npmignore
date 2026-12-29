@@ -1,5 +1,4 @@
 .git
 .vscode
 gitignore
-biome.json
 node_modules
